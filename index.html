@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#18202c">
+<title>Game Tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#18202c;--panel:#222d3d;--line:#2f3d52;--text:#e9edf3;--dim:#93a1b5;--amber:#f2b544;--playing:#5fb3e8;--done:#7bd18f;--backlog:#b69cf0;--dropped:#e0717a;--r:14px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-top:env(safe-area-inset-top,0px)}
+#app{max-width:640px;margin:0 auto;padding:16px 16px 110px}
+h1{font-size:1.5rem;margin:4px 0 14px;letter-spacing:-.01em}
+input,select,textarea,button{font:inherit;color:inherit}
+.search{width:100%;padding:12px 14px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0;scrollbar-width:none}
+.chip{flex:none;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--dim);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.game{display:block;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c,var(--line));border-radius:var(--r);padding:12px 14px;margin-bottom:10px;cursor:pointer}
+.game .top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.game .t{font-weight:650}
+.game .meta{color:var(--dim);font-size:.85rem;margin-top:2px}
+.bar{height:6px;border-radius:3px;background:var(--line);margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--amber)}
+.stars{color:var(--amber);letter-spacing:1px;white-space:nowrap}
+.empty{text-align:center;color:var(--dim);padding:48px 16px}
+.s-playing{--c:var(--playing)}.s-completed{--c:var(--done)}.s-backlog{--c:var(--backlog)}.s-dropped{--c:var(--dropped)}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);display:flex;justify-content:center;gap:8px;padding:8px 16px calc(8px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;max-width:200px;padding:10px;border:0;border-radius:var(--r);background:none;color:var(--dim);cursor:pointer}
+nav button[aria-current=page]{background:var(--bg);color:var(--text)}
+.fab{position:fixed;right:18px;bottom:calc(76px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;border:0;background:var(--amber);color:#18202c;font-size:2rem;line-height:1;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+dialog{width:min(92vw,520px);border:1px solid var(--line);border-radius:var(--r);background:var(--panel);color:var(--text);padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+label{display:block;margin:12px 0 4px;color:var(--dim);font-size:.85rem}
+dialog input,dialog select,dialog textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.row{display:flex;gap:10px}.row>div{flex:1}
+.actions{display:flex;gap:10px;margin-top:18px}
+.btn{flex:1;padding:12px;border-radius:10px;border:1px solid var(--line);background:none;cursor:pointer}
+.btn.primary{background:var(--amber);color:#18202c;border-color:var(--amber);font-weight:650}
+.btn.danger{color:var(--dropped)}
+.stat{display:flex;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--line)}
+.stat b{font-size:1.1rem}
+.note{color:var(--dim);font-size:.85rem;margin:14px 0}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.game{transition:transform .1s}.game:active{transform:scale(.99)}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<button class="fab" id="add" aria-label="Add game">+</button>
+<nav>
+  <button data-tab="library" aria-current="page">Library</button>
+  <button data-tab="stats">Stats</button>
+</nav>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <label for="f-title">Title</label>
+    <input id="f-title" required maxlength="120" autocomplete="off">
+    <div class="row">
+      <div><label for="f-status">Status</label>
+        <select id="f-status">
+          <option value="playing">Playing</option>
+          <option value="backlog">Backlog</option>
+          <option value="completed">Completed</option>
+          <option value="dropped">Dropped</option>
+        </select></div>
+      <div><label for="f-rating">Rating</label>
+        <select id="f-rating">
+          <option value="0">Not rated</option>
+          <option value="1">1 star</option><option value="2">2 stars</option><option value="3">3 stars</option>
+          <option value="4">4 stars</option><option value="5">5 stars</option>
+        </select></div>
+    </div>
+    <div class="row">
+      <div><label for="f-hours">Hours played</label><input id="f-hours" type="number" min="0" step="0.5" inputmode="decimal"></div>
+      <div><label for="f-progress">Progress (%)</label><input id="f-progress" type="number" min="0" max="100" inputmode="numeric"></div>
+    </div>
+    <label for="f-notes">Notes</label>
+    <textarea id="f-notes" rows="3" maxlength="500"></textarea>
+    <div class="actions">
+      <button type="button" class="btn danger" id="del" hidden>Delete</button>
+      <button type="button" class="btn" id="cancel">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const KEY = 'gametracker.games.v1';
+const LABEL = {playing:'Playing', backlog:'Backlog', completed:'Completed', dropped:'Dropped'};
+let games = load(), tab = 'library', filter = 'all', query = '', editId = null;
+
+function load(){ try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch(e){ return []; } }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(games)); } catch(e){ alert('Could not save. Browser storage may be full or blocked.'); } }
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const stars = n => n ? '★'.repeat(n) + '☆'.repeat(5-n) : '';
+
+function render(){
+  document.querySelectorAll('nav button').forEach(b => { if(b.dataset.tab===tab) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
+  $('#add').hidden = tab !== 'library';
+  tab === 'library' ? renderLibrary() : renderStats();
+}
+
+function renderLibrary(){
+  const q = query.trim().toLowerCase();
+  const list = games.filter(g => (filter === 'all' || g.status === filter) && (!q || g.title.toLowerCase().includes(q)))
+                    .sort((a,b) => b.updated - a.updated);
+  const chips = ['all','playing','backlog','completed','dropped'].map(s =>
+    `<button class="chip" data-f="${s}" aria-pressed="${filter===s}">${s==='all'?'All':LABEL[s]}</button>`).join('');
+  const cards = list.map(g => `
+    <button class="game s-${g.status}" data-id="${g.id}">
+      <div class="top"><span class="t">${esc(g.title)}</span><span class="stars">${stars(g.rating)}</span></div>
+      <div class="meta">${LABEL[g.status]} · ${g.hours || 0} h${g.notes ? ' · ' + esc(g.notes.slice(0,50)) : ''}</div>
+      ${g.progress ? `<div class="bar" role="img" aria-label="${g.progress}% progress"><i style="width:${g.progress}%"></i></div>` : ''}
+    </button>`).join('');
+  const empty = games.length ? 'No games match this filter.' : 'Your library is empty. Tap + to add the first game you are playing.';
+  $('#app').innerHTML = `<h1>Game Tracker</h1>
+    <input class="search" id="q" type="search" placeholder="Search your games" value="${esc(query)}" aria-label="Search your games">
+    <div class="chips">${chips}</div>${cards || `<div class="empty">${empty}</div>`}`;
+  const q2 = $('#q'); q2.oninput = e => { query = e.target.value; const p = e.target.selectionStart; renderLibrary(); const n=$('#q'); n.focus(); n.setSelectionRange(p,p); };
+  document.querySelectorAll('.chip').forEach(c => c.onclick = () => { filter = c.dataset.f; renderLibrary(); });
+  document.querySelectorAll('.game').forEach(c => c.onclick = () => openForm(c.dataset.id));
+}
+
+function renderStats(){
+  const count = s => games.filter(g => g.status === s).length;
+  const hours = games.reduce((n,g) => n + (+g.hours || 0), 0);
+  const yr = new Date().getFullYear();
+  const doneYear = games.filter(g => g.status === 'completed' && g.completedAt && new Date(g.completedAt).getFullYear() === yr).length;
+  const rated = games.filter(g => g.rating);
+  const avg = rated.length ? (rated.reduce((n,g) => n + g.rating, 0) / rated.length).toFixed(1) : '–';
+  const row = (k,v) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`;
+  $('#app').innerHTML = `<h1>Stats</h1>
+    ${row('Games in library', games.length)}${row('Playing', count('playing'))}${row('Backlog', count('backlog'))}
+    ${row('Completed', count('completed'))}${row('Completed in ' + yr, doneYear)}${row('Dropped', count('dropped'))}
+    ${row('Total hours', Math.round(hours*10)/10)}${row('Average rating', avg)}
+    <p class="note">Your games are saved only in this browser on this device. Export a backup now and then, and use it to move your list to another phone.</p>
+    <div class="actions"><button class="btn" id="exp">Export backup</button><button class="btn" id="imp">Import backup</button></div>
+    <input type="file" id="file" accept="application/json" hidden>`;
+  $('#exp').onclick = exportData;
+  $('#imp').onclick = () => $('#file').click();
+  $('#file').onchange = importData;
+}
+
+function openForm(id){
+  editId = id || null;
+  const g = games.find(x => x.id === id) || {title:'',status:'playing',rating:0,hours:'',progress:'',notes:''};
+  $('#f-title').value = g.title; $('#f-status').value = g.status; $('#f-rating').value = g.rating;
+  $('#f-hours').value = g.hours; $('#f-progress').value = g.progress; $('#f-notes').value = g.notes;
+  $('#del').hidden = !id;
+  $('#dlg').showModal();
+  if(!id) $('#f-title').focus();
+}
+
+$('#form').onsubmit = e => {
+  e.preventDefault();
+  const prev = games.find(x => x.id === editId);
+  const status = $('#f-status').value;
+  const g = {
+    id: editId || String(Date.now()),
+    title: $('#f-title').value.trim(), status,
+    rating: +$('#f-rating').value, hours: Math.max(0, +$('#f-hours').value || 0),
+    progress: Math.min(100, Math.max(0, +$('#f-progress').value || 0)), notes: $('#f-notes').value.trim(),
+    updated: Date.now(),
+    completedAt: status === 'completed' ? (prev && prev.completedAt) || Date.now() : null
+  };
+  if(!g.title) return;
+  if(status === 'completed' && !g.progress) g.progress = 100;
+  games = editId ? games.map(x => x.id === editId ? g : x) : [g, ...games];
+  save(); $('#dlg').close(); render();
+};
+$('#cancel').onclick = () => $('#dlg').close();
+$('#del').onclick = () => { if(confirm('Delete this game from your library?')){ games = games.filter(x => x.id !== editId); save(); $('#dlg').close(); render(); } };
+$('#add').onclick = () => openForm();
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
+
+function exportData(){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(games, null, 2)], {type:'application/json'}));
+  a.download = 'game-tracker-backup.json'; a.click(); URL.revokeObjectURL(a.href);
+}
+function importData(e){
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const data = JSON.parse(r.result);
+      if(!Array.isArray(data) || !data.every(g => g && typeof g.title === 'string' && LABEL[g.status])) throw 0;
+      if(confirm(`Replace your library with ${data.length} games from this backup?`)){ games = data; save(); render(); }
+    } catch(_) { alert('That file is not a Game Tracker backup.'); }
+  };
+  r.readAsText(f);
+}
+
+render();
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
